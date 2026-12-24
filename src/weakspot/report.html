@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeakSpot scan report</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16191c);--ink:light-dark(#000,#f2f4f5);--panel:light-dark(#d5dbe0,#262b30);--quiet:light-dark(#4b545b,#aab4bb);--line:light-dark(#aeb7be,#465058);--red:light-dark(#c91a12,#ff6257);--fill:#d71e15}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Inter Tight",Inter,"Helvetica Neue",Arial,sans-serif;font-weight:600;line-height:1.08;margin:0;letter-spacing:-.015em;text-wrap:balance}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+#top{background:var(--panel)}
+#top .wrap{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:40px;padding-block:32px}
+h1{font-size:clamp(26px,3.2vw,36px)}
+.target{overflow-wrap:anywhere;color:var(--quiet);margin:8px 0 0}
+.big{font-size:clamp(110px,17vw,220px);line-height:.86;letter-spacing:-.05em;margin:28px 0 12px;font-variant-numeric:tabular-nums}
+.big.hot{color:var(--red)}
+.say{font-size:18px;max-width:34ch;margin:0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#strips{list-style:none;margin:0;padding:0;display:grid;gap:3px;align-content:start}
+#strips a{display:grid;grid-template-columns:78px minmax(0,1fr) minmax(0,auto);gap:12px;align-items:baseline;padding:7px 12px;background:var(--bg);color:var(--ink);text-decoration:none;font-size:14.5px;line-height:1.35}
+#strips a:hover{text-decoration:underline}
+#strips .where{color:var(--quiet);font-size:13px;overflow-wrap:anywhere;text-align:right}
+#strips .hot a{background:var(--fill);color:#fff}#strips .hot .where{color:#fff}
+#strips .off{visibility:hidden}
+#strips .none{background:var(--bg);padding:24px;font-size:18px}
+#now{font-size:14px;color:var(--quiet);min-height:1.6em;margin:14px 0 0;overflow-wrap:anywhere}
+section{padding-block:44px}
+h2{font-size:28px;margin-bottom:8px}
+article{border-top:2px solid var(--ink);padding:22px 0 30px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px 40px;scroll-margin-top:12px}
+h3{font-size:21px;line-height:1.2}
+.meta{color:var(--quiet);font-size:14px;margin:8px 0 0;overflow-wrap:anywhere}
+.sev{font-weight:700}.sev.hot{color:var(--red)}
+dl{margin:0;display:grid;gap:14px}dt{font-weight:600;font-size:14px;color:var(--quiet)}dd{margin:2px 0 0;overflow-wrap:anywhere;max-width:70ch}
+.req{font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);padding:10px 12px;max-width:none}
+mark{background:var(--fill);color:#fff;padding:1px 4px}
+#cover{background:var(--panel)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:18px}
+.cols h3{font-size:17px}.cols ul{margin:8px 0 0;padding-left:18px;overflow-wrap:anywhere;font-size:15px}
+details{margin-top:28px}summary{cursor:pointer;font-weight:600;min-height:44px;padding-top:10px}
+#log{font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 0;padding-left:44px;max-height:420px;overflow:auto;overflow-wrap:anywhere}
+#limits{max-width:70ch;margin:28px 0 0}
+@media(max-width:760px){#top .wrap,article{grid-template-columns:minmax(0,1fr);gap:24px}.cols{grid-template-columns:minmax(0,1fr)}.wrap{padding-inline:16px}article{gap:14px}#strips a{grid-template-columns:66px minmax(0,1fr)}#strips .where{grid-column:2;text-align:left}.big{margin-top:18px}}
+</style>
+</head>
+<body>
+<header id="top"><div class="wrap">
+  <div><h1 id="title">Website scan</h1><p class="target" id="target"></p>
+    <div class="big" id="count"></div><p class="say" id="say"></p>
+    <div class="pick" id="pick"></div><p id="now" aria-live="off"></p></div>
+  <ol id="strips"></ol>
+</div></header>
+<section id="found"><div class="wrap"><h2>What was found, and how to fix it</h2><div id="cards"></div></div></section>
+<section id="cover"><div class="wrap"><h2>What was checked</h2><p id="facts"></p>
+  <div class="cols"><div><h3>Pages read</h3><ul id="pages"></ul></div><div><h3>Inputs seen</h3><ul id="inputs"></ul></div><div><h3>Left alone</h3><ul id="left"></ul></div></div>
+  <details><summary>Every request the scanner sent</summary><ol id="log"></ol></details>
+  <p id="limits">A clean result means these checks found nothing. It does not prove the site is safe: the scanner does not test who may see which records, business rules, uploads, or pages that need a script to load.</p>
+</div></section>
+<noscript><p class="wrap">This report needs JavaScript to show its findings. The same data is in report.json.</p></noscript>
+<script>
+{
+const scans = /*DATA*/[];
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const hot = f => f.severity === 'critical' || f.severity === 'high';
+const list = (id, items, none) => $(id).innerHTML = (items.length ? items : [none]).map(x => `<li>${esc(x)}</li>`).join('');
+let timer = 0;
+
+const sentence = (n, urgent) => !n ? 'No weaknesses found by these checks.'
+  : `${n === 1 ? 'weakness' : 'weaknesses'}. ${urgent ? `Fix the ${urgent} in red first.` : 'None of them are urgent.'}`;
+
+function strips(s, upto = Infinity) {
+  $('strips').innerHTML = s.findings.map((f, i) => `<li class="${hot(f) ? 'hot' : ''} ${f.at_request > upto ? 'off' : ''}"><a href="#f${i + 1}"><b>${cap(f.severity)}</b><span>${esc(f.title)}</span><span class="where">${esc(f.path)}${f.param ? ' ' + esc(f.param) : ''}</span></a></li>`).join('')
+    || '<li class="none">Every check that ran came back clean.</li>';
+  const seen = s.findings.filter(f => f.at_request <= upto), urgent = seen.filter(hot).length;
+  $('count').textContent = seen.length;
+  $('count').className = 'big' + (urgent ? ' hot' : '');
+  $('say').textContent = sentence(seen.length, urgent);
+}
+
+function card(f, i) {
+  const line = f.sent.startsWith('Origin:') ? `${esc(f.method)} ${esc(f.path)}<br><mark>${esc(f.sent)}</mark>`
+    : f.sent ? `${esc(f.method)} ${esc(f.path)} ${esc(f.param)}=<mark>${esc(f.sent)}</mark>` : '';
+  return `<article id="f${i + 1}"><div><h3>${esc(f.title)}</h3>
+    <p class="meta"><span class="sev ${hot(f) ? 'hot' : ''}">${cap(f.severity)}</span>, ${f.confidence === 'confirmed' ? 'confirmed' : 'likely, check by hand'}<br>${esc(f.method)} ${esc(f.path)}${f.param ? `, ${esc(f.param)}` : ''}${f.also_at.length ? `<br>Also on ${esc(f.also_at.join(', '))}` : ''}<br>${esc(f.cwe)}, OWASP ${esc(f.owasp)}</p></div>
+    <dl>${line ? `<div><dt>What we sent</dt><dd class="req">${line}</dd></div>` : ''}<div><dt>What we saw</dt><dd>${esc(f.evidence)}</dd></div><div><dt>Why it matters</dt><dd>${esc(f.risk)}</dd></div><div><dt>How to fix it</dt><dd>${esc(f.fix)}</dd></div></dl></article>`;
+}
+
+function show(n) {
+  clearInterval(timer);
+  const s = scans[n];
+  $('target').textContent = s.target;
+  strips(s);
+  $('now').textContent = s.notes.join(' ');
+  $('found').hidden = !s.findings.length;
+  $('cards').innerHTML = s.findings.map(card).join('');
+  $('facts').textContent = `${s.mode === 'active' ? 'Active scan' : 'Reading only'}, ${s.requests.length} requests in ${s.seconds} seconds, started ${s.started.replace('T', ' ').replace('+00:00', ' UTC')}.${s.permission ? ` Permission: ${s.permission}.` : ''}${s.complete ? '' : ' The scan did not finish.'}`;
+  list('pages', s.pages, 'None'); list('inputs', s.inputs, 'None'); list('left', s.not_tested, 'Nothing');
+  $('log').innerHTML = s.requests.map(r => `<li>${esc(r.method)} ${esc(r.path)} (${r.error ? esc(r.error) : r.status})</li>`).join('');
+  const many = scans.length > 1;
+  $('pick').innerHTML = (many ? scans.map((x, i) => `<button type="button" id="scan-${i}" aria-pressed="${i === n}">${esc(x.label)}</button>`).join('') : '')
+    + '<button type="button" id="replay">Replay the scan</button>';
+  if (many) scans.forEach((_, i) => $('scan-' + i).onclick = () => { show(i); $('scan-' + i).focus(); });
+  $('replay').onclick = () => replay(s);
+}
+
+function replay(s) {
+  clearInterval(timer);
+  let at = 0;
+  const step = Math.max(1, Math.round(s.requests.length / 160));
+  timer = setInterval(() => {
+    at = Math.min(at + step, s.requests.length);
+    const r = s.requests[at - 1];
+    strips(s, at);
+    let path = r.path; try { path = decodeURIComponent(path.replace(/\+/g, ' ')); } catch {}
+    $('now').textContent = `Request ${at} of ${s.requests.length}. ${r.why}: ${r.method} ${path}`;
+    if (at === s.requests.length) { clearInterval(timer); strips(s); $('now').textContent = `Finished after ${at} requests.`; }
+  }, 60);
+}
+if (scans.length) show(0);
+}
+</script>
+</body>
+</html>
