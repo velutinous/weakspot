@@ -35,16 +35,19 @@ Useful options:
 | `--include-post-forms` | Also submits forms. This can store test entries, so use a test copy of the site. |
 | `--header 'Cookie: ...'` | Scans as a signed-in test account. The value is not written to the report. |
 | `--rate 2` | Slows down. The default is 5 requests a second and the most is 20. |
+| `--login-url` / `--login-data` | With `--active`, signs in first (`--login-data 'user=me&pass=secret'`) so it can scan pages behind a login. |
 | `--fail-on high` | Exits with 1 if anything that serious is found, for use in CI. |
 
 Exit codes: 0 finished, 1 `--fail-on` reached, 2 refused or could not start, 3 stopped early.
 
 ## What it checks
 
-- **Active:** SQL injection, cross-site scripting, template injection, file access outside a folder, open redirects, exposed private files, cross-site reading (CORS), TRACE.
-- **Reading only:** HTTPS and certificate, Content-Security-Policy, HSTS, framing, cookie flags, forgery protection on forms, mixed content, outside scripts without integrity checks, folder listings, error details, version numbers.
+- **Active:** SQL injection, command injection, cross-site scripting, template injection, file access outside a folder, header/CRLF injection, host-header injection, open redirects, exposed private files, cross-site reading (CORS), GraphQL introspection, TRACE.
+- **Reading only:** HTTPS and certificate, Content-Security-Policy, HSTS, framing, cookie flags, cacheable signed-in pages, forgery protection on forms, mixed content, known-vulnerable JavaScript libraries, outside scripts without integrity checks, folder listings, missing security.txt, error details, version numbers.
 
 Each finding carries its CWE number and OWASP Top 10:2025 category.
+
+Every scan ends with a **grade from A to F** and a one-line summary, plus three files in the output folder: `report.html` (what to read), `report.json` and `report.sarif` (for tools and CI; GitHub code scanning reads SARIF).
 
 ## Limits it keeps to
 

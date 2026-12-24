@@ -142,7 +142,31 @@ def check_redirect(client: Client, point: InputPoint, name: str) -> Finding | No
     return None
 
 
-INPUT_CHECKS = [check_sql, check_xss, check_template, check_traversal, check_redirect]
+def check_command(client: Client, point: InputPoint, name: str) -> Finding | None:
+    base = point.fields[name]
+    mark = "ws" + secrets.token_hex(4)
+    # Only a shell turns $(echo mark) or `echo mark` into the bare marker. Plain echoing of the
+    # input keeps the literal $(...) text, so marker-present-and-payload-absent means execution.
+    for raw in (f"$(echo {mark})", f"`echo {mark}`"):
+        r = _send(client, point, name, base + raw, "Command injection")
+        if mark in r.body and raw not in r.body and f"echo {mark}" not in r.body:
+            return _finding("command-injection", point, name, base + raw,
+                            f"The server ran a harmless echo and returned our marker {mark} on its own")
+    return None
+
+
+def check_crlf(client: Client, point: InputPoint, name: str) -> Finding | None:
+    mark = "ws" + secrets.token_hex(4)
+    probe = point.fields[name] + f"\r\nWeakSpot-Probe: {mark}"
+    r = _send(client, point, name, probe, "Header injection")
+    if any(v == mark for k, v in r.headers if k.lower() == "weakspot-probe"):
+        return _finding("crlf-injection", point, name, probe,
+                        f"Our newline-split value became a real response header (WeakSpot-Probe: {mark})")
+    return None
+
+
+INPUT_CHECKS = [check_sql, check_command, check_xss, check_template, check_traversal,
+                check_crlf, check_redirect]
 
 
 def check_site(client: Client, site: SiteMap) -> list[Finding]:
@@ -158,6 +182,21 @@ def check_site(client: Client, site: SiteMap) -> list[Finding]:
                 shown += f". Names found: {', '.join(names)} (values not stored)"
             out.append(Finding("exposed-file", path, shown,
                                severity="medium" if path in ("/phpinfo.php", "/server-status") else ""))
+    forged = f"weakspot-check.invalid"
+    for path in dict.fromkeys(urlsplit(page.url).path or "/" for page, _ in site.pages if page.status == 200):
+        r = client.get(root + path, headers={"Host": forged}, why="Host header injection")
+        if forged in r.location or (r.is_html and f"//{forged}" in r.body):
+            out.append(Finding("host-header-injection", path, f"A forged Host '{forged}' came back in the page's links or redirect",
+                               sent=f"Host: {forged}"))
+            break
+    for path in ("/graphql", "/api/graphql", "/graphql/console"):
+        r = client.get(root + path, params={"query": "{__schema{queryType{name}}}"}, why="GraphQL introspection")
+        if r.status == 200 and '"__schema"' in r.body.replace(" ", "") and '"queryType"' in r.body.replace(" ", ""):
+            out.append(Finding("graphql-introspection", path, "The endpoint answered a schema-introspection query"))
+            break
+    r = client.get(root + "/.well-known/security.txt", why="security.txt")
+    if r.status != 200 or "contact" not in r.body.lower():
+        out.append(Finding("no-security-txt", "/.well-known/security.txt", f"Answered {r.status or 'no response'}"))
     r = client.request("TRACE", root + "/", headers={"X-WeakSpot": "echo-check"}, why="TRACE method")
     if r.status == 200 and "echo-check" in r.body:
         out.append(Finding("trace-enabled", "/", "The request header was echoed back", method="TRACE"))

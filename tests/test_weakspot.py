@@ -71,6 +71,10 @@ PLANTED = {
     ("directory-listing", "/uploads/", ""), ("csrf", "/login", ""), ("cookie-flags", "/", "session"),
     ("no-csp", "/", ""), ("clickjacking", "/", ""), ("no-nosniff", "/", ""),
     ("no-referrer-policy", "/", ""), ("version-disclosure", "/", ""),
+    ("command-injection", "/ping", "host"), ("crlf-injection", "/track", "ref"),
+    ("host-header-injection", "/", ""), ("graphql-introspection", "/graphql", ""),
+    ("vulnerable-library", "/", "jquery@3.4.1"), ("no-security-txt", "/.well-known/security.txt", ""),
+    ("cache-sensitive", "/", ""),
 }
 
 
@@ -275,3 +279,95 @@ def test_https_checks(https_site, monkeypatch):
 def test_untrusted_certificate_is_reported_and_stops_the_scan(https_site):
     result = scan(https_site[0], rate=1000)
     assert [f.kind for f in result.findings] == ["tls-invalid"] and not result.complete
+
+
+# -- advanced checks -----------------------------------------------------------
+
+def test_command_injection_needs_real_execution_not_an_echo():
+    import html
+    # Reflects the input verbatim; the literal $(echo ...) stays, so it must NOT be flagged.
+    page = lambda m, p, a, h: (200, {}, f'<a href="/x?c=1">x</a><p>{html.escape(a.get("c", ""))}</p>')
+    with site(page) as s:
+        assert "command-injection" not in {f.kind for f in active(s.url).findings}
+
+    # Actually runs the echo, so the marker appears alone: this must be flagged.
+    import re as _re
+    def run(m, p, a, h):
+        c = a.get("c", "")
+        out = _re.sub(r"\$\(echo (\w+)\)|`echo (\w+)`", lambda x: x[1] or x[2], c)
+        return (200, {}, f'<a href="/x?c=1">x</a><pre>{out}</pre>')
+    with site(run) as s:
+        assert ("command-injection", "/x", "c") in found(active(s.url))
+
+
+def test_crlf_header_injection():
+    def answer(m, p, a, h):
+        return (200, {"X-Echo": a.get("ref", "")}, '<a href="/t?ref=home">x</a>')
+    with site(answer) as s:
+        assert ("crlf-injection", "/t", "ref") in found(active(s.url))
+
+
+def test_vulnerable_library_detected_by_version():
+    old = '<a href="/a">x</a><script src="/js/jquery-3.4.1.min.js"></script>'
+    new = '<a href="/a">x</a><script src="/js/jquery-3.7.1.min.js"></script>'
+    with site(lambda m, p, a, h: (200, {}, old)) as s:
+        assert "vulnerable-library" in {f.kind for f in active(s.url).findings}
+    with site(lambda m, p, a, h: (200, {}, new)) as s:
+        assert "vulnerable-library" not in {f.kind for f in active(s.url).findings}
+
+
+def test_graphql_introspection():
+    def answer(m, p, a, h):
+        if p == "/graphql" and "__schema" in a.get("query", ""):
+            return (200, {"Content-Type": "application/json"}, '{"data":{"__schema":{"queryType":{"name":"Query"}}}}')
+        return (200, {}, '<a href="/">home</a>')
+    with site(answer) as s:
+        assert "graphql-introspection" in {f.kind for f in active(s.url).findings}
+
+
+def test_grade_and_headline():
+    with Shop() as shop:
+        bad = active(shop.url, include_post=True)
+    with Shop(repaired=True) as shop:
+        good = active(shop.url, include_post=True)
+    assert bad.grade == "F" and bad.score == 0 and "command" in bad.headline.lower()
+    assert good.grade == "A" and good.score == 100 and not good.findings
+
+
+def test_sarif_is_valid_shape():
+    from weakspot import sarif
+    with Shop() as shop:
+        result = active(shop.url, include_post=True)
+    doc = sarif.build([("demo", result)])
+    assert doc["version"] == "2.1.0" and doc["runs"][0]["tool"]["driver"]["name"] == "WeakSpot"
+    assert len(doc["runs"][0]["results"]) == len(result.findings)
+    levels = {r["level"] for r in doc["runs"][0]["results"]}
+    assert levels <= {"error", "warning", "note"}
+
+
+def test_report_writes_sarif_file(tmp_path):
+    from weakspot import report
+    with Shop() as shop:
+        result = active(shop.url, include_post=True)
+    report.write(tmp_path / "r", [("demo", result)])
+    assert json.loads((tmp_path / "r" / "report.sarif").read_text())["version"] == "2.1.0"
+
+
+def test_sign_in_is_used_for_the_rest_of_the_scan():
+    seen = {}
+    def answer(m, p, a, h):
+        if p == "/login" and m == "POST":
+            return (200, {"Set-Cookie": "session=secret"}, "ok")
+        seen[p] = h.get("Cookie", "")
+        return (200, {}, '<a href="/dashboard">d</a>')
+    with site(answer) as s:
+        scan(s.url, run_active=True, rate=1000, login=(s.url + "login", {"user": "a", "pass": "b"}))
+    assert any("session=secret" in v for v in seen.values())
+
+
+def test_login_url_must_match_target(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with Shop() as shop:
+        code = cli.main(["scan", shop.url, "--active",
+                         "--login-url", "http://evil.example/login", "--login-data", "u=1", "--rate", "20"])
+    assert code == 2

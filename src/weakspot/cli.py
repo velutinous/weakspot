@@ -46,6 +46,8 @@ def _parser() -> argparse.ArgumentParser:
                    help="send this header too, for example a test account's cookie")
     s.add_argument("--out", type=Path, default=Path("weakspot-report"), help="folder for the report")
     s.add_argument("--fail-on", choices=SEVERITIES, help="exit with 1 if anything this serious is found")
+    s.add_argument("--login-url", help="with --active, sign in by posting to this URL first")
+    s.add_argument("--login-data", metavar="'user=a&pass=b'", help="form fields for --login-url")
 
     a = sub.add_parser("authorize", help="get the permission file for a site you control")
     a.add_argument("url")
@@ -63,7 +65,8 @@ def _summary(result: Result) -> str:
         sure = "" if f.confidence == "confirmed" else " (likely)"
         lines.append(f"{f.severity.upper():<9}{KINDS[f.kind].title}{sure}\n{'':9}{f.method} {place}")
     counts = ", ".join(f"{n} {s}" for s, n in result.counts().items() if n) or "nothing found"
-    lines.append(f"\n{len(result.findings)} weaknesses: {counts}. "
+    lines.append(f"\nGrade {result.grade} ({result.score}/100). {result.headline}")
+    lines.append(f"{len(result.findings)} weaknesses: {counts}. "
                  f"{len(result.requests)} requests in {result.seconds:.1f} s.")
     lines += [f"Note: {n}" for n in result.notes]
     return "\n".join(lines)
@@ -104,9 +107,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.include_post_forms and not args.active:
             print("--include-post-forms only works together with --active", file=sys.stderr)
             return 2
+        login = None
+        if args.login_url:
+            from urllib.parse import parse_qsl
+            if not args.active:
+                print("--login-url only works together with --active", file=sys.stderr)
+                return 2
+            if Origin.parse(args.login_url) != origin:
+                print("--login-url must be on the same site as the scan target", file=sys.stderr)
+                return 2
+            login = (args.login_url, dict(parse_qsl(args.login_data or "", keep_blank_values=True)))
         result = scan(args.url, run_active=args.active, include_post=args.include_post_forms, rate=args.rate,
                       max_pages=args.max_pages, max_requests=args.max_requests,
-                      headers=dict(args.header), on_event=print)
+                      headers=dict(args.header), login=login, on_event=print)
     except PermissionRefused as exc:
         print(f"Active checks refused. {exc}.\nRun: weakspot authorize {origin}\n"
               "Without --active, the scan only reads pages the way a visitor would.", file=sys.stderr)

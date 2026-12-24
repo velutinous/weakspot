@@ -19,9 +19,11 @@ class Kind:
 
 A01 = "A01:2025 Broken Access Control"
 A02 = "A02:2025 Security Misconfiguration"
+A03 = "A03:2025 Software Supply Chain Failures"
 A04 = "A04:2025 Cryptographic Failures"
 A05 = "A05:2025 Injection"
 A08 = "A08:2025 Software or Data Integrity Failures"
+A07 = "A07:2025 Authentication Failures"
 A10 = "A10:2025 Mishandling of Exceptional Conditions"
 
 KINDS: dict[str, Kind] = {
@@ -97,6 +99,30 @@ KINDS: dict[str, Kind] = {
     "version-disclosure": Kind("Server announces its software version", "info", 200, A02,
         "Versions make it quicker to look up known holes.",
         "Hide the version in the web server settings, and keep the software updated either way."),
+    "command-injection": Kind("Input can run commands on the server", "critical", 78, A05,
+        "Running commands usually means full control of the server.",
+        "Never build a shell command from user input. Call the program directly with a list of "
+        "arguments and no shell, or use a library instead of shelling out."),
+    "crlf-injection": Kind("Input can add its own response headers (CRLF injection)", "medium", 113, A05,
+        "An attacker can set cookies, poison caches or split the response.",
+        "Reject carriage return and newline characters in anything you copy into a header, "
+        "or use an API that does this for you."),
+    "host-header-injection": Kind("The Host header is trusted (host header injection)", "medium", 644, A05,
+        "A forged Host can poison a cache or send password-reset links to an attacker's domain.",
+        "Do not build links or redirects from the Host header. Use a fixed site address, and "
+        "check Host against an allow-list at the edge."),
+    "graphql-introspection": Kind("GraphQL reveals its whole schema", "low", 200, A02,
+        "Introspection hands an attacker a map of every query, type and field.",
+        "Turn introspection off in production (for example introspection: false in Apollo)."),
+    "vulnerable-library": Kind("A front-end library has known holes", "medium", 1395, A03,
+        "Old library versions have published, easily exploited weaknesses.",
+        "Update the library to a current version, or host a patched copy yourself."),
+    "no-security-txt": Kind("No security.txt contact", "info", 200, A02,
+        "Finders have nowhere to report a weakness, so holes stay open longer.",
+        "Add /.well-known/security.txt with a contact address (see securitytxt.org)."),
+    "cache-sensitive": Kind("A signed-in page may be cached", "low", 525, A02,
+        "A shared cache or proxy could serve one person's private page to another.",
+        "Send Cache-Control: no-store on pages that show personal or signed-in content."),
     "no-sri": Kind("Outside script is loaded without an integrity check", "low", 353, A08,
         "If that other site is changed, its new script runs on yours.",
         "Add integrity and crossorigin attributes to the script tag, or host the file yourself."),

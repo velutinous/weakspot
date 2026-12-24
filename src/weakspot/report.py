@@ -6,6 +6,7 @@ import json
 from importlib.resources import files
 from pathlib import Path
 
+from . import sarif
 from .scanner import Result
 
 
@@ -20,6 +21,8 @@ def write(folder: Path, results: list[tuple[str, Result]]) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "report.json").write_text(
         json.dumps([{"label": label, **r.to_dict()} for label, r in results], indent=2), "utf-8")
+    import json as _json
+    (folder / "report.sarif").write_text(_json.dumps(sarif.build(results), indent=2), "utf-8")
     path = folder / "report.html"
     path.write_text(render(results), "utf-8")
     return path

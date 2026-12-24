@@ -11,7 +11,29 @@ from datetime import datetime, timezone
 from . import __version__, active, passive
 from .client import Client, Origin, ScanStopped, TargetError
 from .crawl import SiteMap, crawl
-from .findings import SEVERITIES, Finding
+from .findings import KINDS, SEVERITIES, Finding
+
+
+GRADES = [(90, "A"), (75, "B"), (60, "C"), (40, "D"), (0, "F")]
+
+
+def grade(findings: list[Finding]) -> tuple[str, int]:
+    cost = {"critical": 40, "high": 20, "medium": 8, "low": 3, "info": 0}
+    score = max(0, 100 - sum(cost[f.severity] for f in findings))
+    letter = next(g for cut, g in GRADES if score >= cut)
+    return letter, score
+
+
+def headline(findings: list[Finding]) -> str:
+    counts = Counter(f.severity for f in findings)
+    worst = [f for f in findings if f.severity in ("critical", "high")]
+    if not findings:
+        return "These checks found no weaknesses. That is not a guarantee the site is safe."
+    if worst:
+        top = worst[0]
+        return (f"{len(worst)} serious weakness{'es' if len(worst) > 1 else ''} to fix first, "
+                f"starting with {KINDS[top.kind].title.lower()} at {top.path}.")
+    return f"No urgent weaknesses, but {len(findings)} smaller issue{'s' if len(findings) != 1 else ''} to tidy up."
 from .permission import check_permission
 
 
@@ -33,6 +55,9 @@ class Result:
     findings: list[Finding] = field(default_factory=list)
     requests: list[dict] = field(default_factory=list)
     complete: bool = True
+    grade: str = ""
+    score: int = 0
+    headline: str = ""
 
     def counts(self) -> dict[str, int]:
         seen = Counter(f.severity for f in self.findings)
@@ -41,6 +66,7 @@ class Result:
     def to_dict(self) -> dict:
         return {"tool": "weakspot", "version": __version__, "target": self.target, "mode": self.mode,
                 "started": self.started, "seconds": round(self.seconds, 2), "complete": self.complete,
+                "grade": self.grade, "score": self.score, "headline": self.headline,
                 "permission": self.permission, "counts": self.counts(), "pages": self.pages,
                 "inputs": self.inputs, "not_tested": self.not_tested, "notes": self.notes,
                 "findings": [f.to_dict() for f in self.findings], "requests": self.requests}
@@ -62,7 +88,7 @@ def merge(findings: list[Finding]) -> list[Finding]:
 
 def scan(url: str, *, run_active: bool = False, include_post: bool = False, rate: float = 5.0,
          max_pages: int = 40, max_requests: int = 600, headers: dict[str, str] | None = None,
-         on_event=lambda text: None) -> Result:
+         login: tuple[str, dict[str, str]] | None = None, on_event=lambda text: None) -> Result:
     client = Client(Origin.parse(url), rate=rate, max_requests=max_requests, extra_headers=headers or {})
     result = Result(url, "active" if run_active else "passive",
                     datetime.now(timezone.utc).isoformat(timespec="seconds"), requests=client.log)
@@ -81,6 +107,9 @@ def scan(url: str, *, run_active: bool = False, include_post: bool = False, rate
             if not allowed:
                 raise PermissionRefused(result.permission)
             on_event(f"Permission: {result.permission}")
+        if login:
+            on_event("Signing in")
+            client.request("POST", login[0], data=login[1], why="Sign in")
         on_event("Reading pages")
         crawl(client, url, max_pages, site)
         if not site.pages:
@@ -107,5 +136,7 @@ def scan(url: str, *, run_active: bool = False, include_post: bool = False, rate
     if run_active and not include_post:
         result.not_tested += [f"{p.path} (sends a form; add --include-post-forms)" for p in site.points if p.method == "POST"]
     result.findings = merge(found)
+    result.grade, result.score = grade(result.findings)
+    result.headline = headline(result.findings)
     result.seconds = time.monotonic() - clock
     return result

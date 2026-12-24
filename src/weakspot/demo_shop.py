@@ -58,12 +58,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def page(self, title: str, content: str, status: int = 200, extra: tuple = ()) -> None:
-        self.reply(status, f"""<!doctype html><html lang="en"><head><title>{html.escape(title)}</title>
-<link rel="stylesheet" href="/style.css"></head><body><header><h1>Crumb &amp; Co.</h1>
+        lib = "/static/jquery-3.4.1.min.js" if not self.server.repaired else "/static/jquery-3.7.1.min.js"
+        script = f'<script src="{lib}"></script>'
+        self.reply(status, (f"""<!doctype html><html lang="en"><head><title>{html.escape(title)}</title>
+<link rel="stylesheet" href="/style.css">{script}</head><body><header><h1>Crumb &amp; Co.</h1>
 <a href="/">Shop</a><a href="/search?q=rye">Search</a><a href="/recipe?file=brioche.txt">Recipes</a>
 <a href="/card?message=Happy+birthday">Gift card</a><a href="/uploads/">Photos</a>
-<a href="/login">Sign in</a><a href="/go?next=/">Home</a><a href="/logout">Sign out</a></header>
-<main><h2>{html.escape(title)}</h2>{content}</main></body></html>""", extra=extra)
+<a href="/login">Sign in</a><a href="/ping?host=example.com">Status</a><a href="/graphql">API</a><a href="/track?ref=home">Track</a><a href="/go?next=/">Home</a><a href="/logout">Sign out</a></header>
+<main><h2>{html.escape(title)}</h2>{content}</main></body></html>"""), extra=extra)
 
     def query(self, sql: str, args: tuple = ()) -> list[tuple]:
         with self.server.lock:
@@ -75,9 +77,13 @@ class Handler(BaseHTTPRequestHandler):
         args = dict(parse_qsl(parts.query, keep_blank_values=True))
         routes = {"/": self.home, "/product": self.product, "/search": self.search, "/recipe": self.recipe,
                   "/card": self.card, "/go": self.go, "/login": self.login_form, "/uploads/": self.uploads,
-                  "/api/basket": self.basket, "/.env": self.env}
+                  "/api/basket": self.basket, "/.env": self.env, "/ping": self.ping,
+                  "/graphql": self.graphql, "/.well-known/security.txt": self.security_txt,
+                  "/track": self.track}
         if parts.path == "/style.css":
             return self.reply(200, CSS, "text/css")
+        if parts.path.startswith("/static/") and parts.path.endswith(".js"):
+            return self.reply(200, "/* demo stub, not real jQuery */", "application/javascript")
         route = routes.get(parts.path)
         if route is None:
             return self.page("Not found", "<p>We don't bake that here.</p>", 404)
@@ -93,8 +99,11 @@ class Handler(BaseHTTPRequestHandler):
         items = "".join(f'<li><a href="/product?id={i}">{html.escape(n)}</a></li>'
                         for i, n in self.query("SELECT id, name FROM products"))
         flags = "; HttpOnly; SameSite=Lax" if self.server.repaired else ""
-        self.page("Fresh today", f'<ul>{items}</ul><p><a href="/api/basket">Your basket</a></p>',
-                  extra=(("Set-Cookie", f"session={secrets.token_hex(8)}; Path=/{flags}"),))
+        link = self.host_link()
+        cache = (("Cache-Control", "no-store"),) if self.server.repaired else ()
+        self.page("Fresh today", f'<ul>{items}</ul><p><a href="/api/basket">Your basket</a></p>'
+                  f'<p>Share this shop: <a href="{link}/">{html.escape(link)}</a></p>',
+                  extra=(("Set-Cookie", f"session={secrets.token_hex(8)}; Path=/{flags}"),) + cache)
 
     def product(self, args: dict) -> None:
         wanted = args.get("id", "1")
@@ -143,6 +152,12 @@ class Handler(BaseHTTPRequestHandler):
             target = "/"
         self.reply(302, "", extra=(("Location", quote(target, safe="/:?=&%.-_~#")),))
 
+    def host_link(self) -> str:
+        """Unrepaired code builds absolute links from whatever Host the request carried."""
+        if self.server.repaired:
+            return "https://crumb.example"
+        return "https://" + self.headers.get("Host", "crumb.example")
+
     def login_form(self, args: dict) -> None:
         token, extra = "", ()
         if self.server.repaired:
@@ -189,6 +204,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.page("Not found", "", 404)
         self.reply(200, FAKE_ENV, "text/plain")
 
+
+    def ping(self, args: dict) -> None:
+        """A 'is the host up' widget. The unrepaired version drops the value into a shell."""
+        host = args.get("host", "example.com")
+        if self.server.repaired:
+            ok = bool(re.fullmatch(r"[a-zA-Z0-9.-]{1,64}", host))
+            self.page("Status", f"<p>{html.escape(host)} is {'reachable' if ok else 'not a valid host'}.</p>")
+        else:
+            import subprocess
+            try:  # stands in for `ping -c1 <host>`; only ever runs on this demo machine
+                out = subprocess.run(f"echo pinging {host}", shell=True, capture_output=True,
+                                     text=True, timeout=2).stdout
+            except Exception:  # noqa: BLE001
+                out = "error"
+            self.page("Status", f"<pre>{html.escape(out)}</pre>")
+
+    def go2(self) -> None:  # placeholder to keep diff simple
+        pass
+
+    def track(self, args: dict) -> None:
+        """Remembers where you came from in a header. Unrepaired, it copies the value raw."""
+        ref = args.get("ref", "home")
+        if self.server.repaired:
+            ref = re.sub(r"[\r\n]", "", ref)[:64]
+        self.reply(200, "<p>Thanks.</p>", extra=(("X-Track-Ref", ref),))
+
+    def graphql(self, args: dict) -> None:
+        if self.server.repaired:
+            return self.page("API", "<p>Ask us for an API key.</p>")
+        if "__schema" in args.get("query", ""):
+            return self.reply(200, json.dumps({"data": {"__schema": {"queryType": {"name": "Query"}}}}),
+                              "application/json")
+        self.reply(200, json.dumps({"data": {}}), "application/json")
+
+    def security_txt(self, args: dict) -> None:
+        if self.server.repaired:
+            return self.reply(200, "Contact: mailto:security@crumb.example\nExpires: 2027-01-01T00:00:00Z\n",
+                              "text/plain")
+        self.page("Not found", "", 404)
 
 class ShopServer(ThreadingHTTPServer):
     daemon_threads = True

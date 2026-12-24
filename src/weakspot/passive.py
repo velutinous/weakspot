@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .client import Client, Response
 from .crawl import TOKENISH, PageParser, SiteMap
+from . import knowledge
 from .findings import Finding
 
 ERROR_TEXT = re.compile(
@@ -53,6 +54,15 @@ def _headers(r: Response, https: bool) -> list[Finding]:
     return out
 
 
+def _cache(r: Response) -> list[Finding]:
+    sets_session = any(SESSION_NAME.search(c.split("=")[0]) and not re.search(r"csrf|xsrf", c, re.I)
+                       for c in r.header_list("set-cookie"))
+    cache = r.header("cache-control").lower()
+    if sets_session and "no-store" not in cache and "private" not in cache:
+        return [Finding("cache-sensitive", path_of(r.url), f"Sets a session cookie but Cache-Control is '{cache or 'not sent'}'")]
+    return []
+
+
 def _cookies(r: Response, https: bool) -> list[Finding]:
     out = []
     for item in r.header_list("set-cookie"):
@@ -72,6 +82,12 @@ def _page(r: Response, page: PageParser, client: Client) -> list[Finding]:
     path, out = path_of(r.url), []
     https = client.origin.scheme == "https"
     for tag, url, attrs in page.resources:
+        if tag in ("script", "link"):
+            hit = knowledge.identify(url)
+            if hit:
+                lib, version, _, severity, note = hit
+                out.append(Finding("vulnerable-library", path, f"{lib} {version}: {note}",
+                                   param=f"{lib}@{version}", severity=severity))
         if https and url.startswith("http://") and tag in ("script", "iframe", "link"):
             out.append(Finding("mixed-content", path, f"<{tag}> loads {url[:200]}"))
         if tag == "script" and url.startswith(("http://", "https://")) and not client.origin.contains(url) \
@@ -95,6 +111,7 @@ def run(client: Client, site: SiteMap) -> list[Finding]:
             out.append(Finding("tls-expiring", "/", f"Expires in {days} days"))
     for r, page in site.pages:
         out += _cookies(r, https)
+        out += _cache(r)
         for name in ("server", "x-powered-by"):
             if re.search(r"\d+\.\d+", r.header(name)):
                 out.append(Finding("version-disclosure", path_of(r.url), f"{name.title()}: {r.header(name)[:120]}"))
