@@ -1,5 +1,7 @@
 # WeakSpot
 
+**Website:** https://velutinous.github.io/weakspot/ (enable GitHub Pages from the `docs/` folder to publish it)
+
 WeakSpot looks for security weaknesses in a website you own or have written permission to test. It proves each one with harmless input, then says how to fix it. It needs Python 3.10 or newer and nothing else.
 
 ## Try the demo

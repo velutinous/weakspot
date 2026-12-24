@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeakSpot — find security weaknesses in your website</title>
+<meta name="description" content="WeakSpot is an open-source scanner that finds security weaknesses in websites you own, proves each one with harmless test input, grades the site A to F, and tells you how to fix it.">
+<meta property="og:title" content="WeakSpot">
+<meta property="og:description" content="Find security weaknesses in websites you own, proven safely, graded A–F, with a fix for each one.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f3f5f7,#15181b);
+  --panel:light-dark(#d9dee2,#20252a);
+  --card:light-dark(#ffffff,#1b1f23);
+  --ink:light-dark(#111518,#eef1f3);
+  --quiet:light-dark(#53606a,#9aa6ae);
+  --line:light-dark(#b9c2c9,#333b42);
+  --red:light-dark(#d41f16,#ff5a4d);
+  --green:light-dark(#1a7f3c,#3fcf6b);
+  --steel:light-dark(#c3ccd3,#2b3238);
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.dsp{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+a{color:inherit}
+code,kbd,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+.band{border-top:1px solid var(--line)}
+
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{font-family:"Inter Tight";font-weight:700;font-size:20px;letter-spacing:-.03em;display:flex;align-items:center;gap:9px}
+.dot{width:14px;height:14px;background:var(--red);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 22%,transparent)}
+nav .sp{flex:1}
+nav a{text-decoration:none;color:var(--quiet);font-weight:500;font-size:15px}
+nav a:hover{color:var(--ink)}
+.ghbtn{border:1.5px solid var(--ink);padding:7px 14px;color:var(--ink);font-weight:600;font-size:14px}
+@media(max-width:720px){nav a.hideon{display:none}}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center;padding:66px 0 70px}
+.eyebrow{color:var(--red);font-weight:600;font-size:14px}
+h1{font-size:clamp(38px,5.4vw,60px);font-weight:700;margin:14px 0 18px}
+.lede{font-size:19px;color:var(--quiet);max-width:40ch}
+.cli{margin-top:26px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:13px 15px}
+.cli code{font-size:14px;overflow-x:auto;white-space:nowrap}
+.cli .prompt{color:var(--red)}
+.copy{margin-left:auto;flex:none;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;padding:6px 11px;cursor:pointer}
+.copy:hover{border-color:var(--ink)}
+.copy.done{color:var(--green);border-color:var(--green)}
+
+/* demo panel */
+.panel{background:var(--card);border:1px solid var(--line);box-shadow:0 1px 0 var(--line)}
+.ptop{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.ptop .lights{display:flex;gap:6px}.ptop .lights i{width:11px;height:11px;border-radius:50%;background:var(--line)}
+.ptop .t{font-size:13px;color:var(--quiet)}
+.pick{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.pick button{flex:1;border:0;border-right:1px solid var(--line);background:transparent;color:var(--quiet);font:inherit;font-weight:600;font-size:13.5px;padding:11px 8px;cursor:pointer}
+.pick button:last-child{border-right:0}
+.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pbody{padding:20px 18px}
+.gradeRow{display:flex;align-items:center;gap:18px}
+.score{font-family:"Inter Tight";font-weight:700;font-size:62px;line-height:.9;font-variant-numeric:tabular-nums}
+.score.hot{color:var(--red)}
+.badge{font-family:"Inter Tight";font-weight:700;font-size:40px;line-height:1;border:3px solid var(--ink);padding:8px 15px}
+.badge.ok{border-color:var(--green);color:var(--green)}.badge.hot{border-color:var(--red);color:var(--red)}
+.head{margin:14px 0 2px;font-size:15px;color:var(--quiet);min-height:2.6em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.chip{font-size:12px;font-weight:600;padding:3px 9px;border:1px solid var(--line)}
+.chip.c{color:var(--red);border-color:var(--red)}
+.flist{list-style:none;margin:16px 0 0;padding:0;max-height:260px;overflow:auto}
+.flist li{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.flist .sev{font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--quiet)}
+.flist .sev.hot{color:var(--red)}
+.flist .where{color:var(--quiet);font-size:12.5px}
+.clean{padding:26px 4px;color:var(--green);font-weight:600}
+
+/* builder */
+.builder{padding:56px 0}
+.builder h2{font-size:clamp(26px,3.3vw,34px);font-weight:700}
+.binput{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+.binput input{flex:1;min-width:240px;font:inherit;font-size:16px;padding:13px 15px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.binput input:focus{outline:3px solid color-mix(in srgb,var(--red) 55%,transparent);outline-offset:1px;border-color:var(--ink)}
+.binput button{font:inherit;font-weight:600;padding:13px 20px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.err{color:var(--red);font-size:14px;margin-top:8px;min-height:1.2em}
+.cmds{margin-top:18px;display:grid;gap:10px}
+.cmd{background:var(--card);border:1px solid var(--line);padding:0}
+.cmd .lab{font-size:12px;color:var(--quiet);padding:9px 14px 0}
+.cmd .row{display:flex;align-items:center;gap:12px;padding:6px 14px 12px}
+.cmd code{font-size:13.5px;overflow-x:auto;white-space:nowrap;flex:1}
+.cmd .prompt{color:var(--red)}
+.note{margin-top:16px;font-size:14px;color:var(--quiet);max-width:62ch}
+
+/* checks grid */
+.checks{padding:56px 0}
+.checks h2{font-size:clamp(26px,3.3vw,34px);font-weight:700;margin-bottom:6px}
+.sub{color:var(--quiet);max-width:60ch}
+.grid{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.cell{background:var(--card);padding:16px 16px 18px}
+.cell .s{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--quiet)}
+.cell .s.hot{color:var(--red)}
+.cell h3{font-size:15.5px;font-weight:600;margin:5px 0 6px;line-height:1.25}
+.cell p{margin:0;font-size:13px;color:var(--quiet)}
+.cell .ow{margin-top:9px;font-size:11.5px;color:var(--quiet);font-weight:500}
+
+/* steps */
+.steps{padding:56px 0}
+.steprow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin-top:26px}
+.step .n{font-family:"Inter Tight";font-weight:700;font-size:15px;color:var(--red);border-top:2px solid var(--red);padding-top:10px;display:inline-block}
+.step h3{font-size:18px;font-weight:600;margin:10px 0 7px}
+.step p{margin:0;color:var(--quiet);font-size:14.5px}
+.step code{font-size:12.5px}
+
+/* trust */
+.trust{background:var(--panel)}
+.trust .wrap{padding:52px 22px}
+.trust h2{font-size:clamp(24px,3vw,30px);font-weight:700}
+.rules{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px}
+.rule{display:flex;gap:11px;font-size:14.5px}
+.rule .k{color:var(--green);font-weight:700;flex:none}
+
+/* footer */
+footer{border-top:1px solid var(--line);padding:40px 0 60px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:center}
+footer .brand{font-size:17px}
+footer .sp{flex:1}
+footer a{color:var(--quiet);text-decoration:none;font-size:14px}
+footer a:hover{color:var(--ink)}
+.disc{color:var(--quiet);font-size:13px;max-width:70ch;margin-top:16px}
+
+@media(max-width:820px){
+  .hero{grid-template-columns:minmax(0,1fr);gap:34px;padding:40px 0 48px}
+  .steprow{grid-template-columns:minmax(0,1fr);gap:22px}
+}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <span class="brand"><span class="dot"></span>WeakSpot</span>
+  <span class="sp"></span>
+  <a class="hideon" href="#demo">Demo</a>
+  <a class="hideon" href="#checks">Checks</a>
+  <a class="hideon" href="#install">Install</a>
+  <a class="ghbtn" href="https://github.com/velutinous/weakspot">GitHub</a>
+</div></div></nav>
+
+<header class="wrap hero" id="demo">
+  <div>
+    <div class="eyebrow">Open-source website security scanner</div>
+    <h1>Find the weak spots before someone else does.</h1>
+    <p class="lede">WeakSpot checks a website you own for security holes, proves each one with harmless test input, grades it A to F, and tells you exactly how to fix it.</p>
+    <div class="cli" id="install">
+      <code><span class="prompt">$</span> pip install git+https://github.com/velutinous/weakspot</code>
+      <button class="copy" data-copy="pip install git+https://github.com/velutinous/weakspot">Copy</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ptop"><span class="lights"><i></i><i></i><i></i></span><span class="t mono">weakspot scan — live demo</span></div>
+    <div class="pick" id="pick"></div>
+    <div class="pbody" id="pbody"></div>
+  </div>
+</header>
+
+<section class="band builder">
+  <div class="wrap">
+    <h2>Check your own site</h2>
+    <p class="sub">A browser can't scan another website for you, and WeakSpot never scans a site you haven't proven you control. Enter your address and it builds the commands to run on your own machine.</p>
+    <div class="binput">
+      <input id="url" type="url" inputmode="url" placeholder="https://your-site.example" aria-label="Your website address" autocomplete="off">
+      <button id="build">Build commands</button>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="cmds" id="cmds" hidden>
+      <div class="cmd"><div class="lab">1 · Prove you control the site (prints one line to put on it)</div><div class="row"><code id="c1"></code><button class="copy" id="cp1">Copy</button></div></div>
+      <div class="cmd"><div class="lab">2 · Read-only scan — safe on any site you own</div><div class="row"><code id="c2"></code><button class="copy" id="cp2">Copy</button></div></div>
+      <div class="cmd"><div class="lab">3 · Full scan with active checks (after the permission file is in place)</div><div class="row"><code id="c3"></code><button class="copy" id="cp3">Copy</button></div></div>
+    </div>
+    <p class="note">The scan runs on your computer, talks only to the one address you give it, and limits itself to 5 requests a second. Active checks need a permission file on the target first, so WeakSpot can't be pointed at sites you don't own.</p>
+  </div>
+</section>
+
+<section class="band checks" id="checks">
+  <div class="wrap">
+    <h2>What it looks for</h2>
+    <p class="sub">Each finding comes with its CWE id and OWASP Top 10:2025 category, in plain language.</p>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<section class="band steps">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <div class="steprow">
+      <div class="step"><span class="n">01</span><h3>Prove it's yours</h3><p>Run <code>weakspot authorize</code> and drop the one-line file it gives you on your site. Active checks won't run without it.</p></div>
+      <div class="step"><span class="n">02</span><h3>Scan</h3><p>WeakSpot reads your pages, finds every input, and sends harmless test values to see which ones give way — gently, one site, slowly.</p></div>
+      <div class="step"><span class="n">03</span><h3>Read &amp; fix</h3><p>You get a graded report in HTML, plus JSON and SARIF for CI. Every finding says what it saw and how to fix it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="trust">
+  <div class="wrap">
+    <h2>Built to stay on the right side of the line</h2>
+    <div class="rules">
+      <div class="rule"><span class="k">&check;</span><span>Active checks run only on a site you've proven you control, or one on your own machine.</span></div>
+      <div class="rule"><span class="k">&check;</span><span>It stays on the one address you give it and never follows links to other sites.</span></div>
+      <div class="rule"><span class="k">&check;</span><span>It skips anything that looks like delete, pay, or sign-out, and never floods a site.</span></div>
+      <div class="rule"><span class="k">&check;</span><span>Its tests prove a hole with a marker; they don't read, change, or exfiltrate real data.</span></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span>WeakSpot</span>
+    <span class="sp"></span>
+    <a href="https://github.com/velutinous/weakspot">Source</a>
+    <a href="https://github.com/velutinous/weakspot#readme">Docs</a>
+    <a href="https://github.com/velutinous/weakspot/blob/main/LICENSE">MIT licence</a>
+  </div>
+  <div class="wrap"><p class="disc">A clean grade means these checks found nothing — not that a site is safe. WeakSpot doesn't run page scripts, test who may see which records, or check your business rules. For anything handling money or personal data, have a person test it too.</p></div>
+</footer>
+
+<script type="application/json" id="data">[{"label": "Crumb \u0026 Co. \u2014 as built", "grade": "F", "score": 0, "headline": "10 serious weaknesses to fix first, starting with input can run commands on the server at /ping.", "counts": {"critical": 6, "high": 4, "medium": 9, "low": 3, "info": 3}, "mode": "active", "requests": 144, "pages": 12, "inputs": 8, "findings": [{"title": "Input can run commands on the server", "severity": "critical", "path": "/ping", "param": "host", "method": "GET", "confidence": "confirmed", "risk": "Running commands usually means full control of the server.", "fix": "Never build a shell command from user input. Call the program directly with a list of arguments and no shell, or use a library instead of shelling out.", "owasp": "A05:2025 Injection", "cwe": "CWE-78", "evidence": "The server ran a harmless echo and returned our marker wse3f84b6f on its own", "sent": "example.com$(echo wse3f84b6f)"}, {"title": "Database can be reached through an input (SQL injection)", "severity": "critical", "path": "/login", "param": "pass", "method": "POST", "confidence": "confirmed", "risk": "Someone can change the database query, which can expose or alter every record behind it.", "fix": "Pass the value as a bound parameter instead of joining it into the SQL text, for example execute(\"... WHERE id = ?\", [id]). Do not rely on escaping.", "owasp": "A05:2025 Injection", "cwe": "CWE-89", "evidence": "One quote caused a database error (sqlite3.OperationalError), two quotes did not", "sent": "weakspot-test'"}, {"title": "Database can be reached through an input (SQL injection)", "severity": "critical", "path": "/login", "param": "user", "method": "POST", "confidence": "confirmed", "risk": "Someone can change the database query, which can expose or alter every record behind it.", "fix": "Pass the value as a bound parameter instead of joining it into the SQL text, for example execute(\"... WHERE id = ?\", [id]). Do not rely on escaping.", "owasp": "A05:2025 Injection", "cwe": "CWE-89", "evidence": "One quote caused a database error (sqlite3.OperationalError), two quotes did not", "sent": "a'"}, {"title": "Database can be reached through an input (SQL injection)", "severity": "critical", "path": "/product", "param": "id", "method": "GET", "confidence": "confirmed", "risk": "Someone can change the database query, which can expose or alter every record behind it.", "fix": "Pass the value as a bound parameter instead of joining it into the SQL text, for example execute(\"... WHERE id = ?\", [id]). Do not rely on escaping.", "owasp": "A05:2025 Injection", "cwe": "CWE-89", "evidence": "Adding a true condition kept the page the same and a false one changed it, twice", "sent": "1 AND 1=2"}, {"title": "Database can be reached through an input (SQL injection)", "severity": "critical", "path": "/search", "param": "q", "method": "GET", "confidence": "confirmed", "risk": "Someone can change the database query, which can expose or alter every record behind it.", "fix": "Pass the value as a bound parameter instead of joining it into the SQL text, for example execute(\"... WHERE id = ?\", [id]). Do not rely on escaping.", "owasp": "A05:2025 Injection", "cwe": "CWE-89", "evidence": "One quote caused a database error (sqlite3.OperationalError), two quotes did not", "sent": "rye'"}, {"title": "Input is run as template code", "severity": "critical", "path": "/card", "param": "message", "method": "GET", "confidence": "confirmed", "risk": "Template code often leads to running commands on the server.", "fix": "Never build a template from user input. Keep the template fixed and pass the input as a variable.", "owasp": "A05:2025 Injection", "cwe": "CWE-1336", "evidence": "The server did the sum and answered 35682048", "sent": "{{3644*9792}}"}, {"title": "Any website can read signed-in responses (CORS)", "severity": "high", "path": "/api/basket", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Another site can read a signed-in visitor's private data from this address.", "fix": "Compare the Origin header with a fixed list of your own sites, and send Access-Control-Allow-Credentials only for those.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-942", "evidence": "Allowed the made-up site https://weakspot-check.invalid, with cookies", "sent": "Origin: https://weakspot-check.invalid"}, {"title": "Private file is public", "severity": "high", "path": "/.env", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Files like these often hold passwords, keys or the full source code.", "fix": "Remove the file from the public folder and block dotfiles in the web server. Replace every password or key that was in it, since it may already have been copied.", "owasp": "A01:2025 Broken Access Control", "cwe": "CWE-538", "evidence": "/.env answered 200 with 83 characters. Names found: APP_KEY, DB_PASSWORD, MAIL_TOKEN (values not stored)", "sent": ""}, {"title": "Input can read files outside its folder", "severity": "high", "path": "/recipe", "param": "file", "method": "GET", "confidence": "confirmed", "risk": "Someone can read configuration, source code or passwords stored on the server.", "fix": "Look files up by an id from a fixed list. If you must accept a name, resolve the full path and reject it unless it is still inside the intended folder.", "owasp": "A01:2025 Broken Access Control", "cwe": "CWE-22", "evidence": "The answer had the layout of the system's user list (contents not stored)", "sent": "../../../../../../../../etc/passwd"}, {"title": "Input is shown as live HTML (cross-site scripting)", "severity": "high", "path": "/search", "param": "q", "method": "GET", "confidence": "confirmed", "risk": "A crafted link can run a script in a visitor's browser and act as that visitor.", "fix": "Escape the value for the place it appears in, using your template engine's automatic escaping. Add a Content-Security-Policy as a second layer.", "owasp": "A05:2025 Injection", "cwe": "CWE-79", "evidence": "The page contained our harmless \u003cws838f6607\u003e marker as a real HTML element, not as text", "sent": "rye\u003c/script\u003e\u003c/textarea\u003e\u003c/title\u003e\u003cws838f6607\u003e"}, {"title": "Other sites can put this page in a frame", "severity": "medium", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Someone can hide your page under their own and trick visitors into clicking it.", "fix": "Send Content-Security-Policy: frame-ancestors 'none', or 'self' if you frame your own pages.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-1021", "evidence": "Neither X-Frame-Options nor frame-ancestors is sent", "sent": ""}, {"title": "Cookie is missing protection", "severity": "medium", "path": "/", "param": "session", "method": "GET", "confidence": "confirmed", "risk": "Without these flags a cookie can be read by scripts, sent over plain HTTP or sent from other sites.", "fix": "Set HttpOnly, Secure and SameSite=Lax on session cookies.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-1004", "evidence": "Cookie 'session' has no HttpOnly, SameSite", "sent": ""}, {"title": "Input can add its own response headers (CRLF injection)", "severity": "medium", "path": "/track", "param": "ref", "method": "GET", "confidence": "confirmed", "risk": "An attacker can set cookies, poison caches or split the response.", "fix": "Reject carriage return and newline characters in anything you copy into a header, or use an API that does this for you.", "owasp": "A05:2025 Injection", "cwe": "CWE-113", "evidence": "Our newline-split value became a real response header (WeakSpot-Probe: wsc0e08b16)", "sent": "home\r\nWeakSpot-Probe: wsc0e08b16"}, {"title": "Form has no visible forgery protection (CSRF)", "severity": "medium", "path": "/login", "param": "", "method": "POST", "confidence": "likely", "risk": "Another site may be able to submit this form as a signed-in visitor.", "fix": "Add a random token to the form and check it on the server, or use your framework's built-in protection.", "owasp": "A01:2025 Broken Access Control", "cwe": "CWE-352", "evidence": "Form on /login sends: user, pass", "sent": ""}, {"title": "Folder contents are listed", "severity": "medium", "path": "/uploads/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Visitors can browse files that were never meant to be linked.", "fix": "Turn off directory listing (Options -Indexes in Apache, autoindex off in nginx).", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-548", "evidence": "Page title is a folder listing", "sent": ""}, {"title": "The Host header is trusted (host header injection)", "severity": "medium", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "A forged Host can poison a cache or send password-reset links to an attacker's domain.", "fix": "Do not build links or redirects from the Host header. Use a fixed site address, and check Host against an allow-list at the edge.", "owasp": "A05:2025 Injection", "cwe": "CWE-644", "evidence": "A forged Host 'weakspot-check.invalid' came back in the page's links or redirect", "sent": "Host: weakspot-check.invalid"}, {"title": "No useful Content-Security-Policy", "severity": "medium", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Nothing limits the damage if a script is injected.", "fix": "Send a policy such as: default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'. Avoid 'unsafe-inline' for scripts.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-693", "evidence": "Content-Security-Policy header: not sent", "sent": ""}, {"title": "Link can send visitors to any site (open redirect)", "severity": "medium", "path": "/go", "param": "next", "method": "GET", "confidence": "confirmed", "risk": "A link that starts with your address can end on a phishing page.", "fix": "Allow only paths on your own site, or pick the destination from a fixed list.", "owasp": "A01:2025 Broken Access Control", "cwe": "CWE-601", "evidence": "Answered 302 with Location: https://weakspot-check.invalid/", "sent": "https://weakspot-check.invalid/"}, {"title": "A front-end library has known holes", "severity": "medium", "path": "/", "param": "jquery@3.4.1", "method": "GET", "confidence": "confirmed", "risk": "Old library versions have published, easily exploited weaknesses.", "fix": "Update the library to a current version, or host a patched copy yourself.", "owasp": "A03:2025 Software Supply Chain Failures", "cwe": "CWE-1395", "evidence": "jquery 3.4.1: jQuery before 3.5.0 has cross-site scripting holes (CVE-2020-11022/11023).", "sent": ""}, {"title": "A signed-in page may be cached", "severity": "low", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "A shared cache or proxy could serve one person's private page to another.", "fix": "Send Cache-Control: no-store on pages that show personal or signed-in content.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-525", "evidence": "Sets a session cookie but Cache-Control is 'not sent'", "sent": ""}, {"title": "GraphQL reveals its whole schema", "severity": "low", "path": "/graphql", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Introspection hands an attacker a map of every query, type and field.", "fix": "Turn introspection off in production (for example introspection: false in Apollo).", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-200", "evidence": "The endpoint answered a schema-introspection query", "sent": ""}, {"title": "Browsers may guess file types", "severity": "low", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "An uploaded file can be treated as a script.", "fix": "Send X-Content-Type-Options: nosniff on every response.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-693", "evidence": "X-Content-Type-Options header: not sent", "sent": ""}, {"title": "No Referrer-Policy", "severity": "info", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Older browsers may pass full page addresses to other sites.", "fix": "Send Referrer-Policy: strict-origin-when-cross-origin.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-200", "evidence": "Referrer-Policy header: not sent", "sent": ""}, {"title": "No security.txt contact", "severity": "info", "path": "/.well-known/security.txt", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Finders have nowhere to report a weakness, so holes stay open longer.", "fix": "Add /.well-known/security.txt with a contact address (see securitytxt.org).", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-200", "evidence": "Answered 404", "sent": ""}, {"title": "Server announces its software version", "severity": "info", "path": "/", "param": "", "method": "GET", "confidence": "confirmed", "risk": "Versions make it quicker to look up known holes.", "fix": "Hide the version in the web server settings, and keep the software updated either way.", "owasp": "A02:2025 Security Misconfiguration", "cwe": "CWE-200", "evidence": "Server: CrumbServer/2.4", "sent": ""}]}, {"label": "Crumb \u0026 Co. \u2014 repaired", "grade": "A", "score": 100, "headline": "These checks found no weaknesses. That is not a guarantee the site is safe.", "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}, "mode": "active", "requests": 172, "pages": 12, "inputs": 8, "findings": []}]</script>
+<script>
+{
+const scans = JSON.parse(document.getElementById('data').textContent);
+const $ = s => document.querySelector(s);
+const esc = v => String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hot = s => s==='critical'||s==='high';
+const cap = s => s.charAt(0).toUpperCase()+s.slice(1);
+
+/* demo panel */
+function pbody(n){
+  const s = scans[n], urgent = s.findings.filter(f=>hot(f.severity)).length;
+  const chips = Object.entries(s.counts).filter(([,c])=>c).map(([k,c])=>
+    `<span class="chip ${k==='critical'||k==='high'?'c':''}">${c} ${esc(k)}</span>`).join('');
+  const rows = s.findings.length ? s.findings.map(f=>
+    `<li><span class="sev ${hot(f.severity)?'hot':''}">${esc(f.severity)}</span><span>${esc(f.title)}<br><span class="where mono">${esc(f.method)} ${esc(f.path)}${f.param?' · '+esc(f.param):''}</span></span></li>`).join('')
+    : '<div class="clean">Every check came back clean.</div>';
+  const gradeOk = ['A','B'].includes(s.grade), gradeHot = ['D','F'].includes(s.grade);
+  $('#pbody').innerHTML =
+    `<div class="gradeRow"><span class="score ${urgent?'hot':''}">${s.findings.length}</span>
+      <span class="badge ${gradeOk?'ok':gradeHot?'hot':''}">${esc(s.grade)}</span>
+      <span style="color:var(--quiet);font-size:13px">${esc(s.grade)} · ${s.score}/100<br>${s.requests} requests</span></div>
+     <p class="head">${esc(s.headline)}</p>
+     <div class="chips">${chips}</div>
+     ${s.findings.length?`<ul class="flist">${rows}</ul>`:rows}`;
+}
+$('#pick').innerHTML = scans.map((s,i)=>`<button aria-pressed="${i===0}">${esc(s.label.replace('Crumb & Co. — ',''))}</button>`).join('');
+[...$('#pick').children].forEach((b,i)=>b.onclick=()=>{[...$('#pick').children].forEach((x,j)=>x.setAttribute('aria-pressed',i===j));pbody(i);});
+pbody(0);
+
+/* checks grid, built from the demo's own findings */
+const seen = new Map();
+scans.flatMap(s=>s.findings).forEach(f=>{if(!seen.has(f.title))seen.set(f.title,f);});
+const order = ['critical','high','medium','low','info'];
+$('#grid').innerHTML = [...seen.values()]
+  .sort((a,b)=>order.indexOf(a.severity)-order.indexOf(b.severity))
+  .map(f=>`<div class="cell"><div class="s ${hot(f.severity)?'hot':''}">${esc(f.severity)}</div>
+    <h3>${esc(f.title)}</h3><p>${esc(f.risk)}</p><div class="ow">${esc(f.cwe)} · ${esc(f.owasp)}</div></div>`).join('');
+
+/* copy buttons */
+function wire(btn,text){btn.onclick=async()=>{try{await navigator.clipboard.writeText(text);const o=btn.textContent;btn.textContent='Copied';btn.classList.add('done');setTimeout(()=>{btn.textContent=o;btn.classList.remove('done');},1400);}catch{btn.textContent='Copy failed';}};}
+document.querySelectorAll('.copy[data-copy]').forEach(b=>wire(b,b.dataset.copy));
+
+/* command builder */
+function clean(raw){
+  let v=raw.trim();
+  if(!v) return null;
+  if(!/^https?:\/\//i.test(v)) v='https://'+v;
+  let u; try{u=new URL(v);}catch{return null;}
+  if(!/^https?:$/.test(u.protocol)||!u.hostname.includes('.')&&u.hostname!=='localhost') return null;
+  return u.protocol+'//'+u.host+(u.pathname==='/'?'/':u.pathname);
+}
+const cmds=[['#c1','#cp1',u=>`weakspot authorize ${u}`],
+            ['#c2','#cp2',u=>`weakspot scan ${u}`],
+            ['#c3','#cp3',u=>`weakspot scan ${u} --active`]];
+function build(){
+  const u=clean($('#url').value);
+  if(!u){$('#err').textContent='Enter a full website address, like https://example.com';$('#cmds').hidden=true;return;}
+  $('#err').textContent='';$('#cmds').hidden=false;
+  cmds.forEach(([c,cp,fn])=>{const t=fn(u);$(c).innerHTML='<span class="prompt">$</span> '+esc(t);wire($(cp),t);});
+}
+$('#build').onclick=build;
+$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')build();});
+}
+</script>
+</body>
+</html>
