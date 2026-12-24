@@ -5,7 +5,7 @@ WeakSpot looks for security weaknesses in a website you own or have written perm
 ## Try the demo
 
 ```sh
-pip install .
+pip install git+https://github.com/velutinous/weakspot
 weakspot demo
 ```
 
@@ -59,6 +59,8 @@ Each finding carries its CWE number and OWASP Top 10:2025 category.
 A clean report means these checks found nothing, not that the site is safe. It does not run page scripts, so it misses pages and holes that only exist in the browser. It does not test who may see which records, business rules, file uploads, stored scripting or known holes in the software you run. For anything that handles money or personal data, have a person test it too.
 
 ## Tests
+
+From a copy of this repository:
 
 ```sh
 pip install pytest
